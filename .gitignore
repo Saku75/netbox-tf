@@ -1,0 +1,10 @@
+# binaries
+/terraform-provider-netbox
+/dist/
+
+# terraform artifacts from local testing
+*.tfstate
+*.tfstate.*
+.terraform/
+.terraform.lock.hcl
+crash.log

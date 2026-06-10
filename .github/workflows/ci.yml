@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build
+        run: go build ./...
+      - name: Vet
+        run: go vet ./...
+      - name: Check formatting
+        run: test -z "$(gofmt -l .)"
+      - name: Catalog is in sync with vendored OpenAPI schema
+        run: |
+          go run ./tools/generate -spec api/openapi.json -out internal/provider/catalog.json
+          git diff --exit-code internal/provider/catalog.json
+      - name: Unit tests
+        run: go test ./... -timeout 5m
+
+  acceptance:
+    # Runs the full acceptance suite against a disposable NetBox started via
+    # netbox-docker. Heavier, so only on demand or on main.
+    if: github.event_name == 'push' || contains(github.event.pull_request.labels.*.name, 'acceptance')
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+      - name: Start NetBox (netbox-docker)
+        run: |
+          git clone --depth 1 https://github.com/netbox-community/netbox-docker.git /tmp/netbox-docker
+          cd /tmp/netbox-docker
+          tee docker-compose.override.yml > /dev/null <<'EOF'
+          services:
+            netbox:
+              ports:
+                - "8000:8080"
+              healthcheck:
+                start_period: 300s
+          EOF
+          docker compose pull --quiet
+          docker compose up -d --wait netbox
+      - name: Create API token
+        run: |
+          cd /tmp/netbox-docker
+          docker compose exec -T netbox /opt/netbox/netbox/manage.py shell -c "
+          from django.contrib.auth import get_user_model
+          from users.models import Token
+          u, _ = get_user_model().objects.get_or_create(username='ci', defaults={'is_superuser': True, 'is_staff': True})
+          u.is_superuser = True; u.save()
+          t = Token(user=u, version=1, token='0123456789abcdef0123456789abcdef01234567')
+          t.save()
+          "
+      - name: Acceptance tests
+        env:
+          TF_ACC: "1"
+          NETBOX_SERVER_URL: http://127.0.0.1:8000
+          NETBOX_API_TOKEN: 0123456789abcdef0123456789abcdef01234567
+        run: go test ./internal/provider/ -v -timeout 60m

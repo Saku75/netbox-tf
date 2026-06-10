@@ -1,0 +1,48 @@
+---
+page_title: "NetBox Provider"
+description: |-
+  Manage NetBox objects through the NetBox REST API. Generated from the NetBox OpenAPI schema with full API coverage.
+---
+
+# NetBox Provider
+
+Manage [NetBox](https://netboxlabs.com/docs/netbox/) objects with Terraform.
+This provider is generated from the NetBox OpenAPI schema and exposes every
+NetBox object type:
+
+* a managed resource `netbox_<app>_<type>` (e.g. `netbox_dcim_device`),
+* a single-object data source `netbox_<app>_<type>`,
+* a list data source `netbox_<app>_<type>_list`.
+
+## Example Usage
+
+{{ tffile "examples/provider/provider.tf" }}
+
+## Conventions
+
+* **Relations** hold numeric object IDs (`site = netbox_dcim_site.x.id`);
+  many-to-many relations are sets of IDs.
+* **Tags** are sets of existing tag names.
+* **Choice attributes** are enum-validated strings.
+* **Free-form JSON attributes** (`custom_fields`, `local_context_data`, …)
+  are JSON strings — use `jsonencode(...)`.
+* `url`, `display`, `created` and `last_updated` are intentionally omitted.
+
+## Object identity and adoption
+
+Every resource supports these meta-arguments:
+
+* `identity_field` — key the object by a unique attribute (e.g. `"serial"`)
+  instead of its numeric ID. On create, an existing matching object is
+  adopted and updated in place; on read, the object is re-resolved by the
+  attribute; changing the attribute's value forces replacement. Import
+  supports the same syntax: `terraform import ... 'serial=AB123'`.
+* `retain_on_delete` — destroy forgets the object without deleting it from
+  NetBox.
+* `clear_fields` — attribute names to explicitly set to null on apply
+  (omitting an optional attribute keeps its remote value).
+
+The provider-level `default_identity_fields` map applies an identity field to
+every resource of a type at once.
+
+{{ .SchemaMarkdown | trimspace }}
